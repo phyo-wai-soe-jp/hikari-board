@@ -1,0 +1,33 @@
+[Unit]
+Description=Hikari Board API (ai.system.dev.phyowaisoe.com)
+After=network.target
+
+[Service]
+User=hikari
+Group=hikari
+WorkingDirectory=/opt/hikari
+ExecStart=/usr/bin/node server.js
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=8097
+Environment=DATA_DIR=/var/lib/hikari
+# HIKARI_CLASS_CODE and HIKARI_TEACHER_KEY come from the root-only drop-in hikari-api.service.d/secrets.conf
+Restart=always
+RestartSec=2
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+ReadWritePaths=/var/lib/hikari
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

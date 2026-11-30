@@ -1,0 +1,25 @@
+{
+  "note": "School timetable (Asia/Tokyo). weekly: key = weekday (0=Sun..6=Sat), list index = period-1, \"\" = no class. overrides: a date's own list ([] = no classes). Edit and run tools/deploy.sh.",
+  "periods": [
+    { "p": 1, "start": "09:20", "end": "10:20" },
+    { "p": 2, "start": "10:20", "end": "11:20" },
+    { "p": 3, "start": "11:20", "end": "12:10" },
+    { "p": 4, "start": "13:10", "end": "14:10" },
+    { "p": 5, "start": "14:10", "end": "15:10" },
+    { "p": 6, "start": "15:10", "end": "16:10" },
+    { "p": 7, "start": "16:10", "end": "17:00" }
+  ],
+  "lunch": { "start": "12:10", "end": "13:10" },
+  "weekly": {
+    "1": ["ai-intro", "ai-intro", "ai-intro", "web", "web", "web"],
+    "2": ["data", "data", "data", "plan1", "prod"],
+    "3": ["ai-lit", "robot", "robot", "robot", "robot"],
+    "4": ["design", "design", "design", "plan1", "plan1"],
+    "5": ["prod", "prod", "prod", "prod"]
+  },
+  "holidays": [
+    "2026-11-03", "2026-11-23",
+    "2027-01-01", "2027-01-11", "2027-02-11", "2027-02-23", "2027-03-22"
+  ],
+  "overrides": {}
+}

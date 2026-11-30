@@ -1,0 +1,9 @@
+[Unit]
+Description=Nightly backup of the Hikari Board database (03:50)
+
+[Timer]
+OnCalendar=*-*-* 03:50:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

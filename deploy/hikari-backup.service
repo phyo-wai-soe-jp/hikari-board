@@ -1,0 +1,7 @@
+[Unit]
+Description=Nightly backup of the Hikari Board database
+
+[Service]
+Type=oneshot
+User=hikari
+ExecStart=/bin/sh -c "sqlite3 /var/lib/hikari/hikari.db \".backup /var/lib/hikari/backups/hikari-$$(date +%%Y%%m%%d).db\" && find /var/lib/hikari/backups -name \"hikari-*.db\" -mtime +14 -delete"

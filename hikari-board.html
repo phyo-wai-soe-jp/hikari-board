@@ -1,0 +1,591 @@
+<title>Hikari Board</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+JP:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: classroom notice board. Subject rail on the left (chips on phones), one working column; the lightbulb is the only warm color. */
+:root{
+  --bg:#EEF2F1; --surface:#FFFFFF; --sunk:#E3E9E8; --ink:#14232A; --muted:#566A70; --line:#D3DCDB;
+  --accent:#0E6B66; --accent-ink:#FFFFFF; --accent-soft:#D6ECE9;
+  --bulb:#D9940F; --bulb-soft:#FBEBC4; --bulb-ink:#5A3A00;
+  --ok:#2C7A47; --ok-soft:#DCEFE2; --danger:#B3362B; --danger-soft:#F6DEDB;
+  --f-display:"Bricolage Grotesque","IBM Plex Sans",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans","IBM Plex Sans JP","Hiragino Sans","Yu Gothic",system-ui,sans-serif;
+  --f-jp:"IBM Plex Sans JP","Hiragino Sans","Yu Gothic",system-ui,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+  --r:10px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0E1618; --surface:#152124; --sunk:#0B1214; --ink:#E4EDEB; --muted:#93A6A8; --line:#25363A;
+  --accent:#4DBFB4; --accent-ink:#06201E; --accent-soft:#163A37;
+  --bulb:#F2B53A; --bulb-soft:#3B2D10; --bulb-ink:#FBE3A8;
+  --ok:#62C486; --ok-soft:#173424; --danger:#EF7B70; --danger-soft:#3A1A17;
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0E1618; --surface:#152124; --sunk:#0B1214; --ink:#E4EDEB; --muted:#93A6A8; --line:#25363A;
+  --accent:#4DBFB4; --accent-ink:#06201E; --accent-soft:#163A37;
+  --bulb:#F2B53A; --bulb-soft:#3B2D10; --bulb-ink:#FBE3A8;
+  --ok:#62C486; --ok-soft:#173424; --danger:#EF7B70; --danger-soft:#3A1A17;
+  color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.55;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 48px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.jp{font-family:var(--f-jp);font-size:.82em;color:var(--muted);font-weight:400}
+.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.shell{max-width:1160px;margin:0 auto}
+
+/* header */
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px;padding-block:22px 14px}
+.brand{display:flex;align-items:center;gap:12px}
+.brand-mark{width:44px;height:44px;border-radius:12px;background:var(--bulb-soft);color:var(--bulb);display:grid;place-items:center;flex:none}
+.brand-mark svg{width:26px;height:26px}
+.brand h1{font-family:var(--f-display);font-weight:800;font-size:1.65rem;line-height:1;margin:0;letter-spacing:-.01em}
+.brand p{margin:4px 0 0;color:var(--muted);font-size:.86rem}
+.role{display:inline-flex;align-items:center;gap:6px;font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;font-weight:600;
+  padding:4px 10px;border-radius:999px;background:var(--sunk);color:var(--muted)}
+.role.teacher{background:var(--accent-soft);color:var(--accent)}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin-bottom:20px;overflow-x:auto;scrollbar-width:none}
+.tabs a{padding:10px 14px;text-decoration:none;color:var(--muted);font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.tabs a[aria-current="page"]{color:var(--ink);border-color:var(--ink)}
+.tabs a:hover{color:var(--ink)}
+
+.banner{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 14px;border-radius:var(--r);background:var(--bulb-soft);color:var(--bulb-ink);margin-bottom:16px;font-size:.9rem}
+.banner b{font-weight:600}
+.banner .sp{flex:1}
+.banner button{background:transparent;border:1px solid currentColor;border-radius:999px;padding:3px 12px;font-size:.82rem}
+
+/* layout */
+.layout{display:grid;grid-template-columns:230px minmax(0,1fr);gap:28px;align-items:start}
+.rail{position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px);display:flex;flex-direction:column;gap:2px}
+.rail-label{font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600;padding:0 10px 6px}
+.subj{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:7px 10px}
+.subj:hover{background:var(--sunk)}
+.subj[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.subj[aria-pressed="true"] .jp{color:inherit;opacity:.7}
+.subj .nm{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}
+.subj .ct{font-family:var(--f-mono);font-size:.78rem;min-width:1.6em;text-align:right;opacity:.8}
+.main{min-width:0;display:flex;flex-direction:column;gap:16px}
+
+/* board header */
+.board-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px 16px}
+.board-head h2{font-family:var(--f-display);font-weight:600;font-size:1.45rem;margin:0;line-height:1.15;text-wrap:balance}
+.board-head h2 .jp{display:block;font-size:.85rem;margin-top:2px}
+.seg{display:inline-flex;background:var(--sunk);border-radius:999px;padding:3px;gap:2px}
+.seg button{border:0;background:none;border-radius:999px;padding:5px 12px;font-size:.84rem;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.controls{display:flex;flex-wrap:wrap;gap:8px}
+
+/* composer */
+.composer{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px;display:flex;flex-direction:column;gap:10px}
+.composer textarea,.field textarea,.field input,.field select,.composer select{width:100%;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:10px 12px;resize:vertical}
+.composer textarea{min-height:76px}
+.composer-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.composer-row .sp{flex:1}
+.hint{font-size:.8rem;color:var(--muted);display:flex;align-items:center;gap:6px}
+.hint svg{width:14px;height:14px;flex:none}
+.btn{border:0;border-radius:8px;padding:9px 16px;font-weight:600;background:var(--accent);color:var(--accent-ink)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);font-weight:500}
+.btn.small{padding:5px 11px;font-size:.84rem}
+.kind-pick button{display:inline-flex;gap:6px;align-items:baseline}
+
+/* posts */
+.posts{display:flex;flex-direction:column;gap:12px}
+.post{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.post.hot{border-color:var(--bulb)}
+.meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:.8rem;color:var(--muted)}
+.kind{font-weight:600;color:var(--ink);font-size:.82rem}
+.kind.lost{color:var(--danger)}
+.kind.opinion{color:var(--accent)}
+.pill{font-size:.72rem;font-weight:600;letter-spacing:.03em;padding:2px 9px;border-radius:999px;background:var(--sunk);color:var(--muted)}
+.pill.explained{background:var(--accent-soft);color:var(--accent)}
+.pill.solved{background:var(--ok-soft);color:var(--ok)}
+.pill.example{background:var(--bulb-soft);color:var(--bulb-ink)}
+.post-text{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:1rem;max-width:68ch}
+.actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.bulb{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:5px 13px 5px 9px;font-size:.86rem}
+.bulb svg{width:20px;height:20px}
+.bulb .n{font-family:var(--f-mono);font-weight:500;min-width:1ch}
+.bulb[aria-pressed="true"]{background:var(--bulb-soft);border-color:var(--bulb);color:var(--bulb-ink)}
+.bulb[aria-pressed="true"] svg path.glass{fill:var(--bulb);stroke:var(--bulb)}
+@media (prefers-reduced-motion:no-preference){.bulb[aria-pressed="true"] svg{animation:glow .5s ease-out}}
+@keyframes glow{0%{transform:scale(.8)}60%{transform:scale(1.15)}100%{transform:scale(1)}}
+.link{background:none;border:0;padding:5px 6px;color:var(--muted);font-size:.85rem;border-radius:6px}
+.link:hover{color:var(--ink);background:var(--sunk)}
+.link.danger{color:var(--danger)}
+.link.strong{color:var(--accent);font-weight:600}
+.actions .sp{flex:1}
+
+/* thread */
+.thread{border-top:1px dashed var(--line);padding-top:10px;display:flex;flex-direction:column;gap:8px}
+.replies{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.replies .replies{margin-top:8px;padding-left:14px;border-left:2px solid var(--line)}
+.reply{display:flex;flex-direction:column;gap:2px}
+.reply .who{font-weight:600;font-size:.8rem}
+.reply.teacher .who{color:var(--accent)}
+.reply.asker .who{color:var(--danger)}
+.reply p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;max-width:68ch}
+.reply-box{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+.reply-box textarea{width:100%;min-height:56px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px 10px;resize:vertical}
+.reply-box .row{display:flex;gap:8px;justify-content:flex-end}
+
+.empty{background:var(--surface);border:1px dashed var(--line);border-radius:var(--r);padding:28px 20px;text-align:center;color:var(--muted)}
+.empty h3{font-family:var(--f-display);font-weight:600;color:var(--ink);margin:0 0 6px;font-size:1.15rem}
+.empty p{margin:0 auto 12px;max-width:46ch}
+
+/* assignments */
+.tasks{display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:var(--r)}
+.task{display:grid;grid-template-columns:92px minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:12px 16px;border-top:1px solid var(--line)}
+.task:first-child{border-top:0}
+.due{font-family:var(--f-mono);font-size:.8rem;line-height:1.3}
+.due b{display:block;font-size:1.05rem;font-weight:500;color:var(--ink)}
+.due.soon b{color:var(--danger)}
+.due.late b{color:var(--muted);text-decoration:line-through}
+.task .t{min-width:0}
+.task .t strong{display:block;font-weight:600;overflow-wrap:anywhere}
+.task .t span{font-size:.82rem;color:var(--muted);overflow-wrap:anywhere}
+.task .acts{display:flex;gap:4px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.cal{font-size:.82rem;color:var(--accent);text-decoration:none;font-weight:600;padding:5px 8px;border-radius:6px;white-space:nowrap}
+.cal:hover{background:var(--accent-soft)}
+.form{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:end}
+.field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.field label{font-size:.75rem;color:var(--muted);font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+.field.wide{grid-column:span 2}
+.form .btn{height:42px}
+
+/* pulse */
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
+.stat .v{font-family:var(--f-display);font-weight:800;font-size:2rem;line-height:1.1;font-variant-numeric:tabular-nums}
+.stat .l{font-size:.82rem;color:var(--muted)}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+.panel h3{font-family:var(--f-display);font-weight:600;font-size:1.1rem;margin:0 0 4px}
+.panel > p{margin:0 0 14px;color:var(--muted);font-size:.88rem;max-width:70ch}
+.bars{display:flex;flex-direction:column;gap:8px}
+.bar{display:grid;grid-template-columns:150px minmax(0,1fr) 64px;gap:10px;align-items:center;font-size:.86rem}
+.bar .track{height:12px;background:var(--sunk);border-radius:999px;overflow:hidden;display:flex}
+.bar .q{background:var(--accent)}
+.bar .b{background:var(--bulb)}
+.bar .num{font-family:var(--f-mono);font-size:.8rem;text-align:right;color:var(--muted)}
+.legend{display:flex;gap:14px;font-size:.8rem;color:var(--muted);margin-bottom:12px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.top3{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.top3 li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:start}
+.top3 .cnt{display:inline-flex;align-items:center;gap:4px;font-family:var(--f-mono);background:var(--bulb-soft);color:var(--bulb-ink);border-radius:999px;padding:2px 10px;font-size:.85rem}
+.top3 .cnt svg{width:15px;height:15px}
+.top3 p{margin:0;overflow-wrap:anywhere}
+.top3 small{color:var(--muted)}
+
+/* about */
+.about{display:flex;flex-direction:column;gap:16px;max-width:760px}
+.about h3{font-family:var(--f-display);font-weight:600;font-size:1.15rem;margin:0 0 6px}
+.about p,.about li{max-width:68ch}
+.about ol,.about ul{margin:0;padding-left:1.3em;display:flex;flex-direction:column;gap:4px}
+.about .vote{color:var(--muted);font-size:.85rem}
+.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:8px}
+.flow div{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:.88rem}
+.flow b{display:block;font-family:var(--f-mono);font-size:.72rem;color:var(--muted);font-weight:500;letter-spacing:.06em;text-transform:uppercase;margin-bottom:2px}
+
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:.9rem;max-width:calc(100% - 32px);z-index:20}
+
+@media (max-width:820px){
+  .layout{grid-template-columns:minmax(0,1fr);gap:14px}
+  .rail{position:static;flex-direction:row;overflow-x:auto;gap:6px;padding-bottom:4px;scrollbar-width:none}
+  .rail-label{display:none}
+  .subj{width:auto;flex:none;border:1px solid var(--line);border-radius:999px;padding:6px 12px}
+  .subj .nm .jp{display:none}
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .form{grid-template-columns:minmax(0,1fr)}
+  .field.wide{grid-column:auto}
+  .flow{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .bar{grid-template-columns:100px minmax(0,1fr) 56px}
+}
+@media (max-width:520px){
+  .task{grid-template-columns:72px minmax(0,1fr)}
+  .task .acts{grid-column:1/-1;justify-content:flex-start}
+}
+</style>
+
+<div class="shell">
+  <header class="top">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path class="glass" d="M12 2.8a6.2 6.2 0 0 0-3.7 11.2c.6.5 1 1.2 1 2v.4h5.4V16c0-.8.4-1.5 1-2A6.2 6.2 0 0 0 12 2.8z" fill="currentColor"/><path d="M9.6 18.6h4.8M10.4 21.2h3.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg></div>
+      <div><h1>Hikari Board</h1><p>Ask what you didn't get. No names. <span class="jp">わからないを、みんなで。</span></p></div>
+    </div>
+    <span id="role" class="role">Connecting…</span>
+  </header>
+  <nav class="tabs" id="tabs" aria-label="Sections"></nav>
+  <div id="banner"></div>
+  <div id="view"></div>
+</div>
+<div id="toast" class="toast" role="status" hidden></div>
+
+<script>
+const SUBJECTS=[
+  {id:"ai-lit",en:"AI Literacy",jp:"ＡＩリテラシー"},
+  {id:"web",en:"Web Development",jp:"Ｗｅｂ開発"},
+  {id:"plan1",en:"Planning I",jp:"企画Ⅰ"},
+  {id:"prod",en:"Production Practice",jp:"制作演習"},
+  {id:"design",en:"Design",jp:"デザイン"},
+  {id:"data",en:"Data Literacy",jp:"データリテラシ"},
+  {id:"iot",en:"IoT Development",jp:"ＩｏＴ開発"},
+  {id:"server",en:"Servers & Networks",jp:"サーバ・ネットワーク"},
+  {id:"ai-intro",en:"Intro to AI",jp:"ＡＩ概論"},
+  {id:"robot",en:"Robot Development",jp:"ロボット開発"}
+];
+const SUBJ=Object.fromEntries(SUBJECTS.map(s=>[s.id,s]));
+const KINDS={lost:{en:"I'm lost",jp:"わからない"},question:{en:"Question",jp:"質問"},opinion:{en:"Opinion",jp:"意見"}};
+const TABS=[{id:"board",en:"Board"},{id:"assignments",en:"Assignments"},{id:"pulse",en:"Class pulse"},{id:"about",en:"About the project"}];
+const BULB='<svg viewBox="0 0 24 24" aria-hidden="true"><path class="glass" d="M12 2.8a6.2 6.2 0 0 0-3.7 11.2c.6.5 1 1.2 1 2v.4h5.4V16c0-.8.4-1.5 1-2A6.2 6.2 0 0 0 12 2.8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9.6 18.6h4.8M10.4 21.2h3.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>';
+const LOCK='<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>';
+
+const S={db:null,user:null,uid:null,teacher:false,readOnly:false,mode:"loading",demo:false,demoTeacher:false,
+  live:{posts:[],replies:[],bulbs:{},tasks:[],mine:{posts:{},tasks:{}}},demoData:null,
+  subject:"all",tab:"board",sort:"bulbs",filter:"open",kind:"lost",open:{},replyTo:{},drafts:{},confirmDel:null,
+  composing:false,pending:false,stale:false};
+const D=()=>S.demo?S.demoData:S.live;
+const isTeacher=()=>S.demo?S.demoTeacher:S.teacher;
+const me=()=>S.demo?"me":S.uid;
+
+/* ---------- helpers ---------- */
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function ago(t){const s=(Date.now()-t)/1000;if(s<60)return"just now";if(s<3600)return Math.floor(s/60)+" min ago";if(s<86400)return Math.floor(s/3600)+" h ago";const d=Math.floor(s/86400);return d===1?"yesterday":d+" days ago"}
+function ymd(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+function daysUntil(due){const [y,m,d]=due.split("-").map(Number);const t=new Date(y,m-1,d);const n=new Date();n.setHours(0,0,0,0);return Math.round((t-n)/864e5)}
+function addDays(n){const d=new Date();d.setDate(d.getDate()+n);return ymd(d)}
+const chains={};
+function serial(key,fn){const p=(chains[key]||Promise.resolve()).then(fn);chains[key]=p.catch(()=>{});return p}
+let toastT;
+function toast(msg){const t=document.getElementById("toast");t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,3200)}
+function fail(e){
+  const c=e&&e.code;
+  if(c==="invalid_argument"&&!S.demo){S.readOnly=true;toast("You have view-only access, so you can read but not post.")}
+  else if(c==="quota_exceeded")toast("The board is full. Ask the teacher to delete old posts.");
+  else if(c==="revoked")toast("Your access to this board changed. Reload to continue.");
+  else toast("That didn't save. Check your connection and try again.");
+  render();
+}
+function bulbCounts(){const c={};for(const doc of Object.values(D().bulbs))for(const k of Object.keys((doc&&doc.ids)||{}))c[k]=(c[k]||0)+1;return c}
+function myBulbs(){return ((D().bulbs[me()]||{}).ids)||{}}
+function canWrite(){return !S.readOnly&&(S.demo||!!S.db)}
+
+/* ---------- demo examples (never saved) ---------- */
+function makeDemo(){
+  const now=Date.now(),m=60e3,h=36e5;
+  const posts=[
+    {id:"e1",subject:"server",kind:"lost",text:"How do I tell how many hosts fit in a /24 versus a /16? I can do the worksheet by copying the pattern but I don't get why.",createdAt:now-26*h,status:"explained"},
+    {id:"e2",subject:"web",kind:"lost",text:"My box with position: absolute jumps to the corner of the whole page instead of staying inside its card. What am I missing?",createdAt:now-5*h,status:"solved"},
+    {id:"e3",subject:"plan1",kind:"opinion",text:"Could we keep 5 minutes at the end of each class for the top questions on this board?",createdAt:now-3*h,status:"open"},
+    {id:"e4",subject:"ai-intro",kind:"question",text:"Will the test ask us to calculate backpropagation by hand, or only explain the idea?",createdAt:now-90*m,status:"open"},
+    {id:"e5",subject:"iot",kind:"lost",text:"My ESP32 doesn't show up as a serial port on my Mac.",createdAt:now-40*m,status:"open"},
+    {id:"e6",subject:"design",kind:"lost",text:"How do you choose two fonts that go together? Mine always look random.",createdAt:now-12*m,status:"open"}
+  ];
+  const replies=[
+    {id:"r1",postId:"e1",parent:null,role:"teacher",text:"Count the host bits: /24 leaves 8 bits, so 2^8 − 2 = 254 hosts. /16 leaves 16 bits. I'll draw this on the board next class.",createdAt:now-24*h},
+    {id:"r2",postId:"e2",parent:null,role:"classmate",text:"absolute is measured from the nearest parent that has a position set. Put position: relative on the card.",createdAt:now-4*h},
+    {id:"r3",postId:"e2",parent:"r2",role:"asker",text:"That fixed it. Thank you!",createdAt:now-4*h+20*m},
+    {id:"r4",postId:"e5",parent:null,role:"classmate",text:"Same problem here. I think it needs the CP210x USB driver.",createdAt:now-30*m},
+    {id:"r5",postId:"e3",parent:null,role:"classmate",text:"Yes please, even 3 minutes would help.",createdAt:now-2*h}
+  ];
+  const fake=(n,id)=>Array.from({length:n},(_,i)=>"x"+id+i);
+  const counts={e1:11,e2:7,e3:9,e4:5,e5:4,e6:3};
+  const bulbs={};
+  for(const [pid,n] of Object.entries(counts))for(const u of fake(n,""))(bulbs[u]=bulbs[u]||{ids:{}}).ids[pid]=true;
+  const tasks=[
+    {id:"t1",subject:"server",title:"Subnetting worksheet",due:addDays(2),note:"Pages 12–14",createdAt:now},
+    {id:"t2",subject:"web",title:"Group doc: problem and solution",due:addDays(3),note:"Write it in the Google Doc on Teams",createdAt:now},
+    {id:"t3",subject:"web",title:"Workflow diagram of our solution",due:addDays(7),note:"",createdAt:now},
+    {id:"t4",subject:"robot",title:"Line-tracer report",due:addDays(10),note:"",createdAt:now}
+  ];
+  return {posts,replies,bulbs,tasks,mine:{posts:{e2:true},tasks:{}}};
+}
+
+/* ---------- actions ---------- */
+async function createPost(){
+  const text=(S.drafts.composer||"").trim();if(!text)return;
+  const subject=S.subject!=="all"?S.subject:(S.drafts.composerSubject||"");
+  if(!subject){toast("Pick a subject first.");return}
+  const post={subject,kind:S.kind,text:text.slice(0,1200),createdAt:Date.now(),status:"open"};
+  if(S.demo){const id="d"+Date.now();S.demoData.posts.unshift({id,...post});S.demoData.mine.posts[id]=true;S.drafts.composer="";toast("Posted (example only, not saved)");render();return}
+  try{
+    const ref=S.db.collection("posts").doc();
+    await ref.set(post);
+    S.drafts.composer="";
+    await saveMine(m=>{m.posts[ref.id]=true});
+    toast("Posted anonymously");render();
+  }catch(e){fail(e)}
+}
+function saveMine(mutate){
+  const m={posts:{...(D().mine.posts||{})},tasks:{...(D().mine.tasks||{})}};mutate(m);S.live.mine=m;
+  if(!S.uid)return Promise.resolve();
+  return serial("mine",()=>S.db.doc("data/users/"+S.uid+"/mine").set(m));
+}
+function toggleBulb(pid){
+  const u=me();if(!u){toast("Sign in to add a lightbulb.");return}
+  const cur={...myBulbs()};if(cur[pid])delete cur[pid];else cur[pid]=true;
+  D().bulbs={...D().bulbs,[u]:{ids:cur}};render();
+  if(!S.demo)serial("bulb",()=>S.db.doc("bulbs/"+u).set({ids:cur})).catch(fail);
+}
+async function sendReply(pid,parent){
+  const key="r:"+pid+":"+(parent||"");const text=(S.drafts[key]||"").trim();if(!text)return;
+  const role=isTeacher()?"teacher":(D().mine.posts[pid]?"asker":"classmate");
+  const r={postId:pid,parent:parent||null,role,text:text.slice(0,1200),createdAt:Date.now()};
+  if(S.demo){S.demoData.replies.push({id:"d"+Date.now(),...r})}
+  else{try{await S.db.collection("replies").add(r)}catch(e){fail(e);return}}
+  S.drafts[key]="";delete S.replyTo[pid];render();
+}
+async function setStatus(pid,status){
+  if(S.demo){const p=S.demoData.posts.find(p=>p.id===pid);if(p)p.status=status;render();return}
+  try{await serial("p:"+pid,()=>S.db.doc("posts/"+pid).update({status,statusAt:Date.now()}))}catch(e){fail(e)}
+}
+async function deletePost(pid){
+  S.confirmDel=null;
+  if(S.demo){S.demoData.posts=S.demoData.posts.filter(p=>p.id!==pid);S.demoData.replies=S.demoData.replies.filter(r=>r.postId!==pid);render();return}
+  try{
+    await S.db.doc("posts/"+pid).delete();
+    for(const r of S.live.replies.filter(r=>r.postId===pid))await S.db.doc("replies/"+r.id).delete();
+    if(D().mine.posts[pid])await saveMine(m=>{delete m.posts[pid]});
+    toast("Post deleted");
+  }catch(e){fail(e)}
+}
+async function addTask(){
+  const subject=S.drafts.tSubject||(S.subject!=="all"?S.subject:"");const title=(S.drafts.tTitle||"").trim();const due=S.drafts.tDue||"";
+  if(!subject||!title||!due){toast("Fill in subject, title and due date.");return}
+  const t={subject,title:title.slice(0,160),due,note:(S.drafts.tNote||"").trim().slice(0,300),createdAt:Date.now()};
+  if(S.demo){const id="d"+Date.now();S.demoData.tasks.push({id,...t});S.demoData.mine.tasks[id]=true}
+  else{try{const ref=S.db.collection("tasks").doc();await ref.set(t);await saveMine(m=>{m.tasks[ref.id]=true})}catch(e){fail(e);return}}
+  S.drafts.tTitle="";S.drafts.tNote="";toast(S.demo?"Added (example only, not saved)":"Assignment added");render();
+}
+async function deleteTask(id){
+  S.confirmDel=null;
+  if(S.demo){S.demoData.tasks=S.demoData.tasks.filter(t=>t.id!==id);render();return}
+  try{await S.db.doc("tasks/"+id).delete();if(D().mine.tasks[id])await saveMine(m=>{delete m.tasks[id]})}catch(e){fail(e)}
+}
+
+/* ---------- views ---------- */
+function renderTabs(){
+  document.getElementById("tabs").innerHTML=TABS.map(t=>`<a href="#${t.id}" ${S.tab===t.id?'aria-current="page"':""}>${t.en}</a>`).join("");
+  const role=document.getElementById("role");
+  if(S.mode==="loading"){role.textContent="Connecting…";role.className="role";return}
+  role.innerHTML=isTeacher()?"Teacher view":"Student · anonymous";role.className="role"+(isTeacher()?" teacher":"");
+}
+function renderBanner(){
+  const b=document.getElementById("banner");let h="";
+  if(S.mode==="offline")h=`<div class="banner"><span><b>Examples only.</b> Open this page on claude.ai while signed in to post to your class board.</span><span class="sp"></span><button data-act="demo-teacher">${S.demoTeacher?"View as student":"View as teacher"}</button></div>`;
+  else if(S.demo)h=`<div class="banner"><span><b>Showing examples.</b> Nothing you do here is saved.</span><span class="sp"></span><button data-act="demo-teacher">${S.demoTeacher?"View as student":"View as teacher"}</button><button data-act="demo-off">Back to the real board</button></div>`;
+  else if(S.stale)h=`<div class="banner"><span>Can't reach the class board right now. What you see may be out of date.</span></div>`;
+  else if(S.readOnly)h=`<div class="banner"><span>You have view-only access. Ask the board owner to share it with you as a Contributor so you can post.</span></div>`;
+  b.innerHTML=h;
+}
+function rail(posts){
+  const open={};for(const p of posts)if(p.status==="open")open[p.subject]=(open[p.subject]||0)+1;
+  const total=Object.values(open).reduce((a,b)=>a+b,0);
+  const item=(id,en,jp,n)=>`<button class="subj" data-act="subject" data-id="${id}" aria-pressed="${S.subject===id}"><span class="nm"><span>${en}</span>${jp?`<span class="jp">${jp}</span>`:""}</span><span class="ct" title="Open posts">${n||""}</span></button>`;
+  return `<aside class="rail" aria-label="Subjects"><div class="rail-label">Subjects</div>${item("all","All subjects","",total)}${SUBJECTS.map(s=>item(s.id,s.en,s.jp,open[s.id])).join("")}</aside>`;
+}
+function subjectSelect(key,val){return `<select id="${key}" data-key="${key}" aria-label="Subject"><option value="">Choose subject…</option>${SUBJECTS.map(s=>`<option value="${s.id}" ${val===s.id?"selected":""}>${esc(s.en)} ／ ${esc(s.jp)}</option>`).join("")}</select>`}
+
+function boardView(){
+  const d=D(),counts=bulbCounts(),mine=myBulbs();
+  let posts=d.posts.filter(p=>S.subject==="all"||p.subject===S.subject);
+  if(S.filter==="open")posts=posts.filter(p=>p.status==="open");
+  posts=[...posts].sort(S.sort==="bulbs"?(a,b)=>(counts[b.id]||0)-(counts[a.id]||0)||b.createdAt-a.createdAt:(a,b)=>b.createdAt-a.createdAt);
+  const s=SUBJ[S.subject];
+  const head=`<div class="board-head"><h2>${s?esc(s.en)+`<span class="jp">${esc(s.jp)}</span>`:"All subjects"}</h2>
+    <div class="controls"><div class="seg" role="group" aria-label="Sort"><button data-act="sort" data-id="bulbs" aria-pressed="${S.sort==="bulbs"}">Most lightbulbs</button><button data-act="sort" data-id="new" aria-pressed="${S.sort==="new"}">Newest</button></div>
+    <div class="seg" role="group" aria-label="Show"><button data-act="filter" data-id="open" aria-pressed="${S.filter==="open"}">Open</button><button data-act="filter" data-id="all" aria-pressed="${S.filter==="all"}">All</button></div></div></div>`;
+  const composer=canWrite()?`<div class="composer">
+    <div class="composer-row"><div class="seg kind-pick" role="group" aria-label="Type of post">${Object.entries(KINDS).map(([k,v])=>`<button data-act="kind" data-id="${k}" aria-pressed="${S.kind===k}">${v.en} <span class="jp">${v.jp}</span></button>`).join("")}</div>
+    ${S.subject==="all"?`<div style="flex:1;min-width:180px">${subjectSelect("composerSubject",S.drafts.composerSubject)}</div>`:""}</div>
+    <textarea id="composer" data-key="composer" maxlength="1200" placeholder="${S.kind==="opinion"?"Share an idea or opinion about the class…":"What didn't make sense? Be specific: which slide, which step, what you tried."}">${esc(S.drafts.composer||"")}</textarea>
+    <div class="composer-row"><span class="hint">${LOCK}Your name is never saved with posts or replies.</span><span class="sp"></span><button class="btn" data-act="post">Post anonymously</button></div></div>`:"";
+  let list;
+  if(S.mode==="loading")list=`<div class="empty"><h3>Loading the class board…</h3></div>`;
+  else if(!posts.length){
+    const anyAtAll=d.posts.length>0;
+    list=`<div class="empty"><h3>${anyAtAll?(S.filter==="open"?"Nothing open here":"No posts in this subject yet"):"No questions yet"}</h3><p>${anyAtAll?"Switch to All to see solved and explained posts, or be the first to ask.":"Post the first thing you didn't understand. Classmates who feel the same tap the lightbulb, so the teacher sees what to explain again."}</p>${!anyAtAll&&!S.demo?`<button class="btn ghost small" data-act="demo-on">Show examples</button>`:""}</div>`;
+  }else list=`<div class="posts">${posts.map(p=>postCard(p,counts[p.id]||0,!!mine[p.id])).join("")}</div>`;
+  return `<div class="layout">${rail(d.posts)}<section class="main">${head}${composer}${list}</section></div>`;
+}
+function postCard(p,n,lit){
+  const d=D(),replies=d.replies.filter(r=>r.postId===p.id),k=KINDS[p.kind]||KINDS.question,isMine=!!d.mine.posts[p.id],T=isTeacher();
+  const status={open:"Open",explained:"Explained in class",solved:"Solved"}[p.status]||"Open";
+  const open=!!S.open[p.id];
+  let acts="";
+  if(canWrite()){
+    if(T&&p.status!=="explained")acts+=`<button class="link strong" data-act="status" data-id="${p.id}" data-v="explained">Mark explained in class</button>`;
+    if((T||isMine)&&p.status!=="solved")acts+=`<button class="link" data-act="status" data-id="${p.id}" data-v="solved">Mark solved</button>`;
+    if((T||isMine)&&p.status!=="open")acts+=`<button class="link" data-act="status" data-id="${p.id}" data-v="open">Reopen</button>`;
+    if(T||isMine)acts+=S.confirmDel===p.id?`<button class="link danger" data-act="del" data-id="${p.id}">Confirm delete</button><button class="link" data-act="cancel-del">Keep</button>`:`<button class="link danger" data-act="ask-del" data-id="${p.id}">Delete</button>`;
+  }
+  return `<article class="post${n>=5&&p.status==="open"?" hot":""}">
+    <div class="meta"><span class="kind ${p.kind}">${k.en} <span class="jp">${k.jp}</span></span>${S.subject==="all"&&SUBJ[p.subject]?`<span>${esc(SUBJ[p.subject].en)}</span>`:""}<span>${ago(p.createdAt)}</span><span class="pill ${p.status}">${status}</span>${S.demo?`<span class="pill example">Example</span>`:""}${isMine?`<span class="pill">Your post</span>`:""}</div>
+    <p class="post-text">${esc(p.text)}</p>
+    <div class="actions"><button class="bulb" data-act="bulb" data-id="${p.id}" aria-pressed="${lit}" title="${lit?"Remove your lightbulb":"Me too: I don't get this either"}" ${me()?"":"disabled"}>${BULB}<span class="n">${n}</span><span>Me too</span></button>
+    <button class="link" data-act="thread" data-id="${p.id}" aria-expanded="${open}">${replies.length?replies.length+(replies.length===1?" reply":" replies"):"Reply"}</button><span class="sp"></span>${acts}</div>
+    ${open?thread(p,replies):""}</article>`;
+}
+function thread(p,replies){
+  const kids={};for(const r of [...replies].sort((a,b)=>a.createdAt-b.createdAt))(kids[r.parent||"_"]=kids[r.parent||"_"]||[]).push(r);
+  const who={teacher:"Teacher",asker:"Asker",classmate:"Classmate"};
+  const box=(parent)=>{const key="r:"+p.id+":"+(parent||"");return `<div class="reply-box"><textarea id="${esc(key)}" data-key="${esc(key)}" maxlength="1200" placeholder="${parent?"Reply to this…":"Explain, add a hint, or say what you tried…"}">${esc(S.drafts[key]||"")}</textarea><div class="row">${parent?`<button class="btn ghost small" data-act="replyto" data-id="${p.id}" data-rid="">Cancel</button>`:""}<button class="btn small" data-act="send" data-id="${p.id}" data-rid="${parent||""}">Send anonymously</button></div></div>`};
+  const tree=(pid)=>{const list=kids[pid]||[];if(!list.length)return"";return `<ul class="replies">${list.map(r=>`<li class="reply ${r.role}"><span class="who">${who[r.role]||"Classmate"} <span class="jp">· ${ago(r.createdAt)}</span></span><p>${esc(r.text)}</p>${canWrite()?`<div><button class="link" data-act="replyto" data-id="${p.id}" data-rid="${r.id}">Reply</button></div>`:""}${S.replyTo[p.id]===r.id&&canWrite()?box(r.id):""}${tree(r.id)}</li>`).join("")}</ul>`};
+  return `<div class="thread">${tree("_")||`<span class="hint">No replies yet.</span>`}${canWrite()&&!S.replyTo[p.id]?box(null):""}</div>`;
+}
+
+function tasksView(){
+  const d=D();let tasks=d.tasks.filter(t=>S.subject==="all"||t.subject===S.subject);
+  tasks=[...tasks].sort((a,b)=>a.due.localeCompare(b.due));
+  const upcoming=tasks.filter(t=>daysUntil(t.due)>=0),past=tasks.filter(t=>daysUntil(t.due)<0).reverse();
+  const row=t=>{const n=daysUntil(t.due),s=SUBJ[t.subject];const label=n<0?(-n)+(n===-1?" day ago":" days ago"):n===0?"Today":n===1?"Tomorrow":"in "+n+" days";
+    const [y,m,dd]=t.due.split("-");const start=y+m+dd;const e=new Date(+y,+m-1,+dd+1);const end=ymd(e).replace(/-/g,"");
+    const cal="https://calendar.google.com/calendar/render?action=TEMPLATE&text="+encodeURIComponent("["+(s?s.en:"")+"] "+t.title)+"&dates="+start+"/"+end+"&details="+encodeURIComponent(t.note||"");
+    const canDel=canWrite()&&(isTeacher()||d.mine.tasks[t.id]);
+    return `<div class="task"><div class="due ${n<0?"late":n<=2?"soon":""}"><b>${m}/${dd}</b>${label}</div><div class="t"><strong>${esc(t.title)}</strong><span>${s?esc(s.en):""}${t.note?" · "+esc(t.note):""}</span></div>
+      <div class="acts">${n>=0?`<a class="cal" href="${cal}" target="_blank" rel="noopener">Add to Google Calendar</a>`:""}${canDel?(S.confirmDel===t.id?`<button class="link danger" data-act="tdel" data-id="${t.id}">Confirm delete</button><button class="link" data-act="cancel-del">Keep</button>`:`<button class="link danger" data-act="ask-del" data-id="${t.id}">Delete</button>`):""}</div></div>`};
+  const form=canWrite()?`<div class="form">
+    <div class="field"><label for="tSubject">Subject</label>${subjectSelect("tSubject",S.drafts.tSubject||(S.subject!=="all"?S.subject:""))}</div>
+    <div class="field wide"><label for="tTitle">Assignment</label><input id="tTitle" data-key="tTitle" maxlength="160" placeholder="e.g. Workflow diagram of our solution" value="${esc(S.drafts.tTitle||"")}"></div>
+    <div class="field"><label for="tDue">Due</label><input id="tDue" type="date" data-key="tDue" value="${esc(S.drafts.tDue||"")}"></div>
+    <div class="field wide"><label for="tNote">Note (optional)</label><input id="tNote" data-key="tNote" maxlength="300" placeholder="Where to submit, pages, format" value="${esc(S.drafts.tNote||"")}"></div>
+    <div class="field wide"><button class="btn" data-act="addtask">Add assignment</button></div></div>`:"";
+  const s=SUBJ[S.subject];
+  const body=S.mode==="loading"?`<div class="empty"><h3>Loading assignments…</h3></div>`:!tasks.length?`<div class="empty"><h3>No assignments listed</h3><p>When someone adds a due date, everyone in the class sees it here and can put it in their own calendar with one tap.</p></div>`:
+    `${upcoming.length?`<div class="tasks">${upcoming.map(row).join("")}</div>`:`<div class="empty"><h3>Nothing due</h3></div>`}${past.length?`<div class="hint">Past due</div><div class="tasks">${past.slice(0,10).map(row).join("")}</div>`:""}`;
+  return `<div class="layout">${rail(d.posts)}<section class="main"><div class="board-head"><h2>Assignments${s?` · ${esc(s.en)}<span class="jp">${esc(s.jp)}</span>`:""}</h2></div>${form}${body}</section></div>`;
+}
+
+function pulseView(){
+  const d=D(),counts=bulbCounts();
+  const posts=d.posts,total=posts.length,bulbs=posts.reduce((a,p)=>a+(counts[p.id]||0),0);
+  const answered=posts.filter(p=>p.status!=="open"||d.replies.some(r=>r.postId===p.id)).length;
+  const firsts=posts.map(p=>{const rs=d.replies.filter(r=>r.postId===p.id);return rs.length?Math.min(...rs.map(r=>r.createdAt))-p.createdAt:null}).filter(x=>x!==null&&x>=0).sort((a,b)=>a-b);
+  const med=firsts.length?firsts[Math.floor(firsts.length/2)]:null;
+  const fmt=ms=>ms===null?"–":ms<36e5?Math.max(1,Math.round(ms/6e4))+" min":Math.round(ms/36e5)+" h";
+  const by=SUBJECTS.map(s=>{const ps=posts.filter(p=>p.subject===s.id&&p.status==="open");return {s,q:ps.length,b:ps.reduce((a,p)=>a+(counts[p.id]||0),0)}}).filter(x=>x.q).sort((a,b)=>(b.q+b.b)-(a.q+a.b));
+  const max=Math.max(1,...by.map(x=>x.q+x.b));
+  const top=posts.filter(p=>p.status==="open").sort((a,b)=>(counts[b.id]||0)-(counts[a.id]||0)).slice(0,3);
+  return `<section class="main">
+    <div class="board-head"><h2>Class pulse<span class="jp">Data that shows the board is working</span></h2></div>
+    <div class="stats">
+      <div class="stat"><div class="v">${total}</div><div class="l">Questions and opinions posted</div></div>
+      <div class="stat"><div class="v">${bulbs}</div><div class="l">“Me too” lightbulbs: classmates who had the same doubt</div></div>
+      <div class="stat"><div class="v">${total?Math.round(answered/total*100):0}<span style="font-size:.5em">%</span></div><div class="l">Posts that got an answer or an explanation</div></div>
+      <div class="stat"><div class="v">${fmt(med)}</div><div class="l">Median time to the first reply</div></div>
+    </div>
+    <div class="panel"><h3>Where the class is stuck</h3><p>Open posts per subject, plus the lightbulbs on them. A long amber bar means many students share the same doubt.</p>
+      <div class="legend"><span><i style="background:var(--accent)"></i>Open posts</span><span><i style="background:var(--bulb)"></i>Lightbulbs on them</span></div>
+      ${by.length?`<div class="bars">${by.map(x=>`<div class="bar"><span>${esc(x.s.en)}</span><div class="track"><div class="q" style="width:${x.q/max*100}%"></div><div class="b" style="width:${x.b/max*100}%"></div></div><span class="num">${x.q} · ${x.b}</span></div>`).join("")}</div>`:`<p class="hint">No open posts. Everything has been answered.</p>`}
+    </div>
+    <div class="panel"><h3>${isTeacher()?"Start next class with these":"Most shared doubts right now"}</h3><p>The three open posts with the most lightbulbs.</p>
+      ${top.length?`<ol class="top3">${top.map(p=>`<li><span class="cnt">${BULB}${counts[p.id]||0}</span><div><p>${esc(p.text)}</p><small>${esc((SUBJ[p.subject]||{}).en||"")} · ${ago(p.createdAt)}</small></div></li>`).join("")}</ol>`:`<p class="hint">Nothing open.</p>`}
+    </div>
+    ${S.demo?`<p class="hint">These numbers come from the example posts.</p>`:""}
+  </section>`;
+}
+
+function aboutView(){
+  return `<section class="about">
+    <div class="panel"><h3>Why we built this</h3>
+      <p>Web Development, group work (Nov 9). This class was about <b>proving that an idea works</b>. A result only counts if you can show its value, ideally with data: more users, fewer drop-offs, faster answers. The people who evaluate you can't see everything you do, so you have to show it yourself. This is strict at companies like Meta, Apple and Google, and in Japanese companies it affects promotion, pay and which projects you join.</p></div>
+    <div class="panel"><h3>The problem we chose</h3>
+      <p>We brainstormed five problems:</p>
+      <ol><li>Group work isn't fun: little communication, people are too shy to talk.</li>
+      <li>We forget assignments: due dates and tasks are hard to track.</li>
+      <li>It's hard to share an opinion or question in class because the room is silent.</li>
+      <li>After class we're too shy to ask the teacher, so problems pile up. <span class="vote">Most votes.</span></li>
+      <li>It's hard to ask friends or the teacher, because maybe you're the only one who doesn't get it.</li></ol>
+      <p>Problems 3, 4 and 5 are closely related, so we merged them: <b>during and after class, students can't easily share what they don't understand, ask questions, or see that others feel the same.</b> Problem 1 was set aside for now.</p></div>
+    <div class="panel"><h3>Our solution</h3>
+      <ul><li>A closed social board just for the class, like a private room on X.</li>
+      <li>Post what you don't understand, or an opinion, anonymously.</li>
+      <li>Tap the lightbulb to say “me too”.</li>
+      <li>Branching replies, so the path to the answer is visible to everyone.</li>
+      <li>The teacher sees the top doubts and can explain them on the spot.</li>
+      <li>Shared assignment list with one-tap add to calendar.</li>
+      <li>Later idea: AI that summarizes the lesson and pulls out the assignments.</li></ul>
+      <div class="flow"><div><b>Step 1</b>Student is stuck and posts anonymously</div><div><b>Step 2</b>Classmates tap the lightbulb or reply</div><div><b>Step 3</b>Teacher sees the top doubts and explains in class</div><div><b>Step 4</b>Post is marked solved; Class pulse records it</div></div></div>
+    <div class="panel"><h3>Next steps</h3>
+      <ul><li>Write the merged problem and the solution in the Google Doc on Teams.</li>
+      <li>Explain the full flow first, then build part of the app to prove its value. This board is that part.</li>
+      <li>Use the Class pulse numbers as the evidence.</li>
+      <li>Leader: decide when the group moves from the thinking phase to the decision phase.</li></ul></div>
+  </section>`;
+}
+
+function render(){
+  if(S.composing){S.pending=true;return}
+  const a=document.activeElement,key=a&&a.dataset?a.dataset.key:null;let sel=null;
+  if(key&&a.tagName!=="SELECT"&&a.type!=="date"){try{sel=[a.selectionStart,a.selectionEnd]}catch(e){}}
+  renderTabs();renderBanner();
+  const v=document.getElementById("view");
+  v.innerHTML=S.tab==="assignments"?tasksView():S.tab==="pulse"?pulseView():S.tab==="about"?aboutView():boardView();
+  if(key){const el=v.querySelector(`[data-key="${CSS.escape(key)}"]`);if(el){el.focus({preventScroll:true});if(sel&&el.setSelectionRange)try{el.setSelectionRange(sel[0],sel[1])}catch(e){}}}
+}
+
+/* ---------- events ---------- */
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-act]");if(!b||b.disabled)return;
+  const act=b.dataset.act,id=b.dataset.id;
+  switch(act){
+    case "subject":S.subject=id;S.confirmDel=null;break;
+    case "sort":S.sort=id;break;
+    case "filter":S.filter=id;break;
+    case "kind":S.kind=id;break;
+    case "post":createPost();return;
+    case "bulb":toggleBulb(id);return;
+    case "thread":S.open[id]=!S.open[id];if(!S.open[id])delete S.replyTo[id];break;
+    case "replyto":if(b.dataset.rid)S.replyTo[id]=b.dataset.rid;else delete S.replyTo[id];break;
+    case "send":sendReply(id,b.dataset.rid||null);return;
+    case "status":setStatus(id,b.dataset.v);return;
+    case "ask-del":S.confirmDel=id;break;
+    case "cancel-del":S.confirmDel=null;break;
+    case "del":deletePost(id);return;
+    case "tdel":deleteTask(id);return;
+    case "addtask":addTask();return;
+    case "demo-on":S.demoData=S.demoData||makeDemo();S.demo=true;break;
+    case "demo-off":S.demo=false;break;
+    case "demo-teacher":S.demoTeacher=!S.demoTeacher;break;
+    default:return;
+  }
+  render();
+});
+document.addEventListener("input",e=>{const k=e.target.dataset&&e.target.dataset.key;if(k)S.drafts[k]=e.target.value});
+document.addEventListener("change",e=>{const k=e.target.dataset&&e.target.dataset.key;if(k)S.drafts[k]=e.target.value});
+document.addEventListener("compositionstart",()=>{S.composing=true});
+document.addEventListener("compositionend",()=>{S.composing=false;if(S.pending){S.pending=false;setTimeout(render,0)}});
+document.addEventListener("keydown",e=>{
+  if(e.key==="Enter"&&(e.metaKey||e.ctrlKey)&&!e.isComposing){const k=e.target.dataset&&e.target.dataset.key;if(!k)return;
+    if(k==="composer")createPost();else if(k.startsWith("r:")){const [,pid,rid]=k.split(":");sendReply(pid,rid||null)}}
+});
+function route(){const h=location.hash.slice(1);S.tab=TABS.some(t=>t.id===h)?h:"board";S.confirmDel=null;render()}
+window.addEventListener("hashchange",route);
+setInterval(()=>{if(!document.activeElement||!document.activeElement.dataset||!document.activeElement.dataset.key)render()},60000);
+
+/* ---------- boot ---------- */
+function offline(){S.mode="offline";S.demo=true;S.demoData=S.demoData||makeDemo();render()}
+(async()=>{
+  route();
+  if(!window.claude||typeof window.claude.use!=="function"){offline();return}
+  let db=null,user=null;
+  try{[db,user]=await Promise.all([window.claude.use("db"),window.claude.use("user")])}catch(e){}
+  if(!db){offline();return}
+  S.db=db;S.user=user;
+  if(user){try{S.uid=await user.id();S.teacher=await user.canEdit();const w=await user.can("data.write");if(w===false)S.readOnly=true}catch(e){}}
+  S.mode="live";
+  const timer=setTimeout(()=>{S.stale=true;render()},10000);
+  const onErr=e=>{clearTimeout(timer);if(e&&e.code==="revoked")toast("Your access to this board changed. Reload to continue.");else{S.stale=true}render()};
+  const list=snap=>snap.docs.map(d=>({id:d.id,...d.data()}));
+  db.collection("posts").orderBy("createdAt","desc").limit(500).onSnapshot(s=>{S.live.posts=list(s);if(!s.metadata.fromCache){clearTimeout(timer);S.stale=false}render()},onErr);
+  db.collection("replies").orderBy("createdAt","asc").limit(1000).onSnapshot(s=>{S.live.replies=list(s);render()},onErr);
+  db.collection("tasks").orderBy("due","asc").limit(300).onSnapshot(s=>{S.live.tasks=list(s);render()},onErr);
+  db.collection("bulbs").onSnapshot(s=>{const b={};for(const d of s.docs)b[d.id]=d.data();S.live.bulbs=b;render()},onErr);
+  if(S.uid)db.doc("data/users/"+S.uid+"/mine").onSnapshot(s=>{const m=s.exists?s.data():{};S.live.mine={posts:{...(m.posts||{})},tasks:{...(m.tasks||{})}};render()},()=>{});
+  render();
+})();
+</script>
