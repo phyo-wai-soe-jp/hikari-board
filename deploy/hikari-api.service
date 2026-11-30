@@ -11,6 +11,7 @@ Environment=NODE_ENV=production
 Environment=HOST=127.0.0.1
 Environment=PORT=8097
 Environment=DATA_DIR=/var/lib/hikari
+EnvironmentFile=-/etc/systemd/system/hikari-api.service.d/ai.env
 # HIKARI_CLASS_CODE and HIKARI_TEACHER_KEY come from the root-only drop-in hikari-api.service.d/secrets.conf
 Restart=always
 RestartSec=2

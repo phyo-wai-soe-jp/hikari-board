@@ -10,12 +10,17 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
+const { summarizeTasks } = require('./task-summary');
 
 const PORT = Number(process.env.PORT) || 8097;
 const HOST = process.env.HOST || '127.0.0.1';
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const CLASS_CODE = (process.env.HIKARI_CLASS_CODE || '').trim();
 const TEACHER_KEY = (process.env.HIKARI_TEACHER_KEY || '').trim();
+const OPENAI_API_KEY = (process.env.OPENAI_API_KEY || '').trim();
+const GROQ_API_KEY = (process.env.GROQ_API_KEY || '').trim();
+const SUMMARY_PROVIDER = GROQ_API_KEY ? 'groq' : OPENAI_API_KEY ? 'openai' : null;
+const SUMMARY_API_KEY = GROQ_API_KEY || OPENAI_API_KEY;
 if (!CLASS_CODE || !TEACHER_KEY) {
   console.error('Set HIKARI_CLASS_CODE and HIKARI_TEACHER_KEY.');
   process.exit(1);
@@ -110,6 +115,7 @@ const q = {
     FROM posts p ORDER BY p.created_at DESC LIMIT 1000`),
   replies: db.prepare('SELECT id, post_id, parent, role, text, created_at FROM replies ORDER BY created_at LIMIT 5000'),
   tasks: db.prepare('SELECT id, subject, title, due, note, owner, created_at FROM tasks ORDER BY due LIMIT 500'),
+  summaryTasks: db.prepare("SELECT id, subject, title, due, note FROM tasks WHERE due >= ? AND (? = 'all' OR subject = ?) ORDER BY due, created_at LIMIT ?"),
   post: db.prepare('SELECT id, owner, status FROM posts WHERE id = ?'),
   reply: db.prepare('SELECT id, post_id FROM replies WHERE id = ?'),
   task: db.prepare('SELECT id, owner FROM tasks WHERE id = ?'),
@@ -136,6 +142,7 @@ const q = {
 };
 const counters = { posts: q.count('posts'), replies: q.count('replies'), tasks: q.count('tasks'), live: q.count('live_msgs') };
 LIMITS.live = 50000;
+const summaryCache = new Map();
 
 // ---- change notification (long-poll) ----
 let rev = Date.now();
@@ -262,7 +269,7 @@ async function handle(req, res) {
   const teacher = !!tk && same(tk, TEACHER_KEY);
   if (tk && !teacher && limited('fail:' + ip, 20, 10 * 60 * 1000)) throw new HttpError(429, 'キーの入力ミスが多すぎます。10分後にもう一度試してください。');
 
-  if (req.method === 'GET' && route === 'hello') return send(res, 200, { ok: true, teacher, teacherKeyWrong: !!tk && !teacher });
+  if (req.method === 'GET' && route === 'hello') return send(res, 200, { ok: true, teacher, aiProvider: SUMMARY_PROVIDER, teacherKeyWrong: !!tk && !teacher });
 
   if (req.method === 'GET' && route === 'state') {
     const after = Number(url.searchParams.get('after'));
@@ -280,6 +287,36 @@ async function handle(req, res) {
     waiters.push(finish);
     res.on('close', () => { if (!done) { done = true; clearTimeout(timer); waiters = waiters.filter((f) => f !== finish); } });
     return;
+  }
+
+  if (req.method === 'POST' && route === 'tasks/summary') {
+    if (!SUMMARY_PROVIDER) throw new HttpError(503, 'AI要約はまだ設定されていません。');
+    const b = await readBody(req);
+    const subject = b.subject === 'all' ? 'all' : String(b.subject || '');
+    if (subject !== 'all' && !SUBJECTS.has(subject)) throw bad('科目を選んでください。');
+    const today = tokyoDate(Date.now());
+    const limit = SUMMARY_PROVIDER === 'groq' ? 20 : 60;
+    const available = q.summaryTasks.all(today, subject, subject, limit + 1);
+    const tasks = available.slice(0, limit);
+    if (tasks.length < 2) return send(res, 200, { groups: [], tasks, truncated: available.length > limit, limit });
+    const cacheKey = crypto.createHash('sha256').update(JSON.stringify({ subject, tasks })).digest('hex');
+    let entry = summaryCache.get(cacheKey);
+    if (!entry || Date.now() - entry.at > 10 * 60 * 1000) {
+      if (limited('summary:' + me, 4, 60 * 60 * 1000) || limited('summary:all', 30, 60 * 60 * 1000)) {
+        throw new HttpError(429, 'AI要約の利用が多いため、しばらく待ってから試してください。');
+      }
+      entry = { at: Date.now(), promise: summarizeTasks(tasks, SUMMARY_PROVIDER, SUMMARY_API_KEY) };
+      summaryCache.set(cacheKey, entry);
+      if (summaryCache.size > 20) summaryCache.delete(summaryCache.keys().next().value);
+    }
+    let groups;
+    try { groups = await entry.promise; }
+    catch (e) {
+      summaryCache.delete(cacheKey);
+      console.error('Task summary failed:', e.message);
+      throw new HttpError(502, 'AI要約を作れませんでした。少し待ってから再試行してください。');
+    }
+    return send(res, 200, { groups, tasks, truncated: available.length > limit, limit });
   }
 
   // everything below writes
