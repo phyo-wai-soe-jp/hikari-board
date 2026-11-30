@@ -11,6 +11,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 const { summarizeTasks } = require('./task-summary');
+const { summarizePosts } = require('./post-summary');
 
 const PORT = Number(process.env.PORT) || 8097;
 const HOST = process.env.HOST || '127.0.0.1';
@@ -317,6 +318,51 @@ async function handle(req, res) {
       throw new HttpError(502, 'AI要約を作れませんでした。少し待ってから再試行してください。');
     }
     return send(res, 200, { groups, tasks, truncated: available.length > limit, limit });
+  }
+
+  if (req.method === 'POST' && route === 'posts/summary') {
+    if (!SUMMARY_PROVIDER) throw new HttpError(503, 'AI要約はまだ設定されていません。');
+    const b = await readBody(req);
+    const subject = b.subject === 'all' ? 'all' : String(b.subject || '');
+    const date = b.date === 'all' ? 'all' : String(b.date || '');
+    const filter = String(b.filter || '');
+    const sort = String(b.sort || '');
+    if (subject !== 'all' && !SUBJECTS.has(subject)) throw bad('科目を選んでください。');
+    if (date !== 'all' && !validDate(date)) throw bad('授業日を選んでください。');
+    if (!['open', 'all'].includes(filter) || !['bulbs', 'new'].includes(sort)) throw bad('表示条件が正しくありません。');
+    const visible = q.posts.all(me).filter((p) =>
+      (subject === 'all' || p.subject === subject) &&
+      (date === 'all' || (p.lesson_date || tokyoDate(p.created_at)) === date) &&
+      (filter === 'all' || p.status === 'open'));
+    visible.sort(sort === 'bulbs' ? (a, b) => b.bulbs - a.bulbs || b.created_at - a.created_at : (a, b) => b.created_at - a.created_at);
+    const limit = SUMMARY_PROVIDER === 'groq' ? 12 : 30;
+    const maxText = SUMMARY_PROVIDER === 'groq' ? 500 : 1200;
+    const posts = visible.slice(0, limit).map((p) => ({
+      id: p.id, subject: p.subject, kind: p.kind, text: p.text, status: p.status,
+      lessonDate: p.lesson_date || tokyoDate(p.created_at), bulbs: p.bulbs,
+    }));
+    const excerpts = posts.map((p) => ({ ...p, text: p.text.slice(0, maxText) }));
+    const excerpted = posts.some((p) => p.text.length > maxText);
+    const base = { posts, limit, truncated: visible.length > limit, excerpted };
+    if (!posts.length) return send(res, 200, { ...base, overview: '', themes: [] });
+    const cacheKey = 'post:' + crypto.createHash('sha256').update(JSON.stringify({ subject, date, filter, sort, excerpts })).digest('hex');
+    let entry = summaryCache.get(cacheKey);
+    if (!entry || Date.now() - entry.at > 10 * 60 * 1000) {
+      if (limited('summary:' + me, 4, 60 * 60 * 1000) || limited('summary:all', 30, 60 * 60 * 1000)) {
+        throw new HttpError(429, 'AI要約の利用が多いため、しばらく待ってから試してください。');
+      }
+      entry = { at: Date.now(), promise: summarizePosts(excerpts, SUMMARY_PROVIDER, SUMMARY_API_KEY) };
+      summaryCache.set(cacheKey, entry);
+      if (summaryCache.size > 20) summaryCache.delete(summaryCache.keys().next().value);
+    }
+    let summary;
+    try { summary = await entry.promise; }
+    catch (e) {
+      summaryCache.delete(cacheKey);
+      console.error('Post summary failed:', e.message);
+      throw new HttpError(502, 'AI要約を作れませんでした。少し待ってから再試行してください。');
+    }
+    return send(res, 200, { ...base, ...summary });
   }
 
   // everything below writes

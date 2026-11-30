@@ -225,6 +225,7 @@ button{cursor:pointer}
 .task-ai-card ul{margin:8px 0 0;padding-left:20px}
 .task-ai-card li{margin:4px 0;overflow-wrap:anywhere}
 .task-ai-warn{color:var(--danger);font-size:.82rem;font-weight:600}
+.board-ai-overview{margin:0;line-height:1.55;overflow-wrap:anywhere}
 .cal{font-size:.82rem;color:var(--accent);text-decoration:none;font-weight:600;padding:5px 8px;border-radius:6px;white-space:nowrap}
 .cal:hover{background:var(--accent-soft)}
 .form{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:end}
@@ -486,7 +487,8 @@ const S={mode:"gate",code:store.get("code")||"",tkey:store.get("tkey")||"",devic
   subject:"all",date:"all",tab:"home",sort:"bulbs",filter:"open",kind:"lost",open:{},replyTo:{},drafts:{},confirmDel:null,
   composing:false,pending:false,stale:false,loaded:false,tpanel:false,tErr:"",gateErr:"",busy:false,loopId:0,
   rxOpen:null,lReply:{},lEdit:null,timetable:null,clockOffset:0,feedAtBottom:{},feedSeen:{},feedForce:{},livePin:{},
-  aiProvider:null,taskSummary:null,taskSummaryLoading:false,taskSummaryError:"",tasksSignature:""};
+  aiProvider:null,taskSummary:null,taskSummaryLoading:false,taskSummaryError:"",tasksSignature:"",
+  boardSummary:null,boardSummaryLoading:false,boardSummaryError:"",postsSignature:""};
 const D=()=>S.demo?S.demoData:S.live;
 const isTeacher=()=>S.demo?S.demoTeacher:S.teacher;
 
@@ -520,6 +522,8 @@ async function api(method,path,body,extra){
 }
 function apply(st){
   if(st.unchanged){S.rev=st.rev;return}
+  const postsSignature=JSON.stringify(st.posts||[]);
+  if(postsSignature!==S.postsSignature){S.boardSummary=null;S.boardSummaryError="";S.postsSignature=postsSignature}
   const tasksSignature=JSON.stringify(st.tasks||[]);
   if(tasksSignature!==S.tasksSignature){S.taskSummary=null;S.taskSummaryError="";S.tasksSignature=tasksSignature}
   S.rev=st.rev;S.teacher=!!st.teacher;S.live={posts:st.posts||[],replies:st.replies||[],tasks:st.tasks||[],live:st.live||[]};
@@ -628,6 +632,17 @@ async function summarizeTaskPosts(){
   }catch(e){if(S.subject===subject&&S.tasksSignature===signature)S.taskSummaryError=e.message||"AI要約を作れませんでした。"}
   finally{S.taskSummaryLoading=false;render()}
 }
+function boardScope(){return {subject:S.subject,date:S.date,filter:S.filter,sort:S.sort}}
+async function summarizeBoardPosts(){
+  if(S.boardSummaryLoading||S.demo||!S.aiProvider)return;
+  const scope=boardScope(),scopeKey=JSON.stringify(scope),signature=S.postsSignature;
+  S.boardSummaryLoading=true;S.boardSummaryError="";render();
+  try{
+    const result=await api("POST","posts/summary",scope);
+    if(JSON.stringify(boardScope())===scopeKey&&S.postsSignature===signature)S.boardSummary={scopeKey,...result};
+  }catch(e){if(JSON.stringify(boardScope())===scopeKey&&S.postsSignature===signature)S.boardSummaryError=e.message||"AI要約を作れませんでした。"}
+  finally{S.boardSummaryLoading=false;render()}
+}
 
 /* ---------- gate + teacher sign-in ---------- */
 function toGate(msg){S.mode="gate";S.loopId++;S.gateErr=msg||"";S.code="";store.set("code",null);render()}
@@ -697,6 +712,14 @@ function boardView(){
     <div class="seg" role="group" aria-label="表示"><button class="ib" data-act="filter" data-id="open" aria-pressed="${S.filter==="open"}">${ic("dot")}未解決</button><button class="ib" data-act="filter" data-id="all" aria-pressed="${S.filter==="all"}">${ic("list")}すべて</button></div></div></div>`;
   const chip=(id,label,n,title)=>`<button class="dchip" data-act="date" data-id="${id}" aria-pressed="${S.date===id}"${title?` title="${esc(title)}"`:""}>${label}<span class="ct">${n}</span></button>`;
   const dateRow=dates.length?`<div class="dates" role="group" aria-label="授業日">${chip("all",ic("calendar")+"すべての日",Object.values(byDate).reduce((a,b)=>a+b,0))}${dates.map(k=>chip(k,esc(dateShort(k)),byDate[k],dateJp(k))).join("")}</div>`:"";
+  const scopeKey=JSON.stringify(boardScope()),summary=S.boardSummary&&S.boardSummary.scopeKey===scopeKey?S.boardSummary:null;
+  const providerName=S.aiProvider==="groq"?"Groq":"OpenAI";
+  const aiResult=summary?`<div class="task-ai-result" aria-live="polite"><h3>${ic("spark")}AIによる投稿の要約</h3>${summary.overview?`<p class="board-ai-overview">${esc(summary.overview)}</p>`:"<p>要約する投稿はありません。</p>"}${summary.themes.map(t=>{
+    const sources=t.ids.map(id=>summary.posts.find(p=>p.id===id)).filter(Boolean);
+    if(!sources.length)return "";
+    return `<div class="task-ai-card"><p>${esc(t.point)}</p><details><summary>元の投稿 ${sources.length}件を見る</summary><ul>${sources.map(p=>`<li>${esc(SUBJ[p.subject]?.jp||p.subject)} · ${esc(dateJp(p.lessonDate))} · ${esc(p.text)}</li>`).join("")}</ul></details></div>`
+  }).join("")}${summary.truncated?`<p class="hint">表示中の投稿から上位${summary.limit}件を対象にしました。</p>`:""}${summary.excerpted?`<p class="hint">長い投稿は冒頭のみを要約に使用しました。</p>`:""}<p class="hint">AIの要約です。内容は元の投稿で確認してください。</p></div>`:"";
+  const aiBox=`<div class="task-ai"><div class="task-ai-head"><button class="btn small ib" data-act="board-summary" ${S.boardSummaryLoading||S.demo||!S.aiProvider||!posts.length?"disabled":""}>${ic("spark")}${S.boardSummaryLoading?"まとめています…":"AIで投稿を要約"}</button><p>${S.demo?"例の表示中は使えません。":!S.aiProvider?"AI要約は準備中です。":`表示中の投稿本文・科目・授業日・状態・電球数を${providerName}に送ります。`}</p></div>${S.boardSummaryError?`<p class="task-ai-warn" role="alert">${esc(S.boardSummaryError)}</p>`:""}${aiResult}</div>`;
   const composer=`<div class="composer">
     <h3 class="composer-title">${ic("edit")}新しい投稿</h3>
     <div class="composer-row"><div class="seg kind-pick" role="group" aria-label="投稿の種類">${Object.entries(KINDS).map(([k,v])=>`<button class="ib" data-act="kind" data-id="${k}" aria-pressed="${S.kind===k}">${ic(v.icon)}${v.ja}</button>`).join("")}</div>
@@ -715,7 +738,7 @@ function boardView(){
     list=Object.keys(groups).sort().reverse().map(k=>{const g=groups[k];
       return `<section class="day" aria-label="${esc(dateJp(k))}"><h3 class="day-head"><span>${dateJp(k)}</span><span class="ct">${g.length}件</span></h3><div class="posts">${g.map(postCard).join("")}</div></section>`}).join("");
   }
-  return `<div class="layout">${rail(d.posts)}<section class="main">${head}${dateRow}${composer}${list}</section></div>`;
+  return `<div class="layout">${rail(d.posts)}<section class="main">${head}${dateRow}${aiBox}${composer}${list}</section></div>`;
 }
 function postCard(p){
   const d=D(),replies=d.replies.filter(r=>r.postId===p.id),k=KINDS[p.kind]||KINDS.question,T=isTeacher(),n=p.bulbs||0;
@@ -1018,6 +1041,7 @@ document.addEventListener("click",e=>{
     case "tdel":deleteTask(id);return;
     case "addtask":addTask();return;
     case "task-summary":summarizeTaskPosts();return;
+    case "board-summary":summarizeBoardPosts();return;
     case "demo-on":S.demoData=S.demoData||makeDemo();S.demo=true;break;
     case "demo-off":S.demo=false;break;
     case "demo-teacher":S.demoTeacher=!S.demoTeacher;break;

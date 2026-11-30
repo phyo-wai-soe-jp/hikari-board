@@ -17,10 +17,11 @@ WEB_FILE=${HIKARI_WEB_FILE:-web/index.html}
 
 node --check server/server.js
 node --check server/task-summary.js
+node --check server/post-summary.js
 python3 -c "import json,sys; json.load(open('server/timetable.json'))" || { echo "server/timetable.json is not valid JSON" >&2; exit 1; }
-FILES="server.js task-summary.js timetable.json index.html nginx-hikari.conf hikari-api.service hikari-backup.service hikari-backup.timer secrets.conf ai.env"
+FILES="server.js task-summary.js post-summary.js timetable.json index.html nginx-hikari.conf hikari-api.service hikari-backup.service hikari-backup.timer secrets.conf ai.env"
 ssh "$HOST" "mkdir -m 700 /tmp/hikari-$STAMP"
-scp -q server/server.js server/task-summary.js server/timetable.json deploy/nginx-hikari.conf deploy/hikari-api.service deploy/hikari-backup.service deploy/hikari-backup.timer "$HOST:/tmp/hikari-$STAMP/"
+scp -q server/server.js server/task-summary.js server/post-summary.js server/timetable.json deploy/nginx-hikari.conf deploy/hikari-api.service deploy/hikari-backup.service deploy/hikari-backup.timer "$HOST:/tmp/hikari-$STAMP/"
 scp -q "$WEB_FILE" "$HOST:/tmp/hikari-$STAMP/index.html"
 printf '[Service]\nEnvironment=HIKARI_CLASS_CODE=%s\nEnvironment=HIKARI_TEACHER_KEY=%s\n' "$(cat "$CODE_FILE")" "$(cat "$KEY_FILE")" \
   | ssh "$HOST" "umask 077; cat > /tmp/hikari-$STAMP/secrets.conf"
@@ -43,6 +44,7 @@ if [ -f /var/www/hikari/index.html ]; then sudo cp -p /var/www/hikari/index.html
 if [ -f /var/lib/hikari/hikari.db ]; then sudo -u hikari sqlite3 /var/lib/hikari/hikari.db '.backup /var/lib/hikari/backups/pre-deploy-$STAMP.db'; fi
 sudo install -m 644 -o root -g root server.js /opt/hikari/server.js
 sudo install -m 644 -o root -g root task-summary.js /opt/hikari/task-summary.js
+sudo install -m 644 -o root -g root post-summary.js /opt/hikari/post-summary.js
 sudo install -m 644 -o root -g root timetable.json /opt/hikari/timetable.json
 sudo install -m 644 -o root -g root index.html /var/www/hikari/index.html
 sudo install -m 644 -o root -g root hikari-api.service hikari-backup.service hikari-backup.timer /etc/systemd/system/
@@ -71,7 +73,7 @@ echo \"service: \$(systemctl is-active hikari-api)\"
 echo \"api: \$(curl -s http://127.0.0.1:8097/api/health)\"
 echo \"nginx site: \$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: $DOMAIN' http://127.0.0.1/)\""
 
-for pair in server/server.js:/opt/hikari/server.js server/task-summary.js:/opt/hikari/task-summary.js server/timetable.json:/opt/hikari/timetable.json "$WEB_FILE:/var/www/hikari/index.html"; do
+for pair in server/server.js:/opt/hikari/server.js server/task-summary.js:/opt/hikari/task-summary.js server/post-summary.js:/opt/hikari/post-summary.js server/timetable.json:/opt/hikari/timetable.json "$WEB_FILE:/var/www/hikari/index.html"; do
   L=$(shasum -a 256 "${pair%%:*}" | awk '{print $1}')
   R=$(ssh "$HOST" "sha256sum ${pair#*:}" | awk '{print $1}')
   [ "$L" = "$R" ] || { echo "HASH MISMATCH ${pair#*:}" >&2; exit 1; }
